@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Data Break Triage Graph · TinkerPop (Neptune-Compatible) + Ollama</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">TG</div>
+      <div>
+        <h1>Data Break Triage Knowledge Graph</h1>
+        <p id="engine-subtitle">Connecting to Micronaut + TinkerPop Gremlin...</p>
+      </div>
+    </div>
+
+    <div class="status-pills">
+      <span id="version-badge" class="pill pill-version">Playbook v1</span>
+      <span id="ai-badge" class="pill pill-muted">LLM: Loading...</span>
+      <span id="stats-badge" class="pill">0 Steps · 0 Runs</span>
+    </div>
+
+    <div class="topbar-actions">
+      <a href="/control-panel" target="_blank" class="btn btn-small" style="text-decoration:none">Control Panel ↗</a>
+      <label class="toggle">
+        <input type="checkbox" id="toggle-domain" />
+        <span>Show Domain Graph</span>
+      </label>
+      <button id="btn-reset" class="btn btn-danger">Reset to v1</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Static Mermaid Graph Viewport -->
+    <section class="canvas-pane">
+      <div id="mermaid-viewport" class="mermaid-viewport">
+        <div id="mermaid-stage" class="mermaid-stage"></div>
+      </div>
+
+      <div class="canvas-overlay top-left">
+        <div class="legend">
+          <span><i class="dot" style="background:#f472b6"></i>BreakType</span>
+          <span><i class="dot" style="background:#38bdf8"></i>MCP_TOOL Step</span>
+          <span><i class="dot" style="background:#a78bfa"></i>LLM Step</span>
+          <span><i class="dot" style="background:#34d399"></i>OUTCOME</span>
+          <span><i class="dot dot-dashed"></i>PROPOSED (Unapproved)</span>
+          <span><i class="dot" style="background:#94a3b8"></i>Dataset/Field</span>
+        </div>
+      </div>
+
+      <div class="canvas-overlay bottom-left">
+        <button id="btn-zoom-in" class="btn btn-small">+</button>
+        <button id="btn-zoom-out" class="btn btn-small">−</button>
+        <button id="btn-reset-view" class="btn btn-small">Reset View</button>
+        <button id="btn-clear-highlight" class="btn btn-small">Clear Trace</button>
+        <button id="btn-copy-mermaid" class="btn btn-small">Copy Mermaid</button>
+        <span class="hint">Scroll to zoom · Drag to pan · Click node to inspect</span>
+      </div>
+
+      <div id="progress-toast" class="progress-toast hidden">
+        <span class="spinner"></span>
+        <span id="progress-text">Running...</span>
+      </div>
+    </section>
+
+    <!-- Right Control Sidebar -->
+    <aside class="sidebar">
+      <nav class="tabs">
+        <button class="tab active" data-tab="run">Run Break</button>
+        <button class="tab" data-tab="proposals">Proposals <span id="proposal-count-badge" class="count-badge hidden">0</span></button>
+        <button class="tab" data-tab="history">History &amp; Inspect</button>
+      </nav>
+
+      <!-- TAB 1: Run Break -->
+      <div id="tab-run" class="tab-panel active">
+        <div id="ai-hint-banner" class="info-banner hidden"></div>
+
+        <div class="stack">
+          <span class="field-label">Quick Test Scenarios</span>
+          <div class="preset-grid">
+            <button class="chip" data-preset="timing">⏱ Late Snapshot (0 LLM)</button>
+            <button class="chip" data-preset="missing_ref">📚 Missing Ref Data (0 LLM)</button>
+            <button class="chip" data-preset="bad_internal">⚠️ Internal Bad Data (0 LLM)</button>
+            <button class="chip chip-llm" data-preset="feed_outage">🤖 Novel: Upstream Feed Down</button>
+            <button class="chip chip-llm" data-preset="maintenance">🤖 Novel: Maintenance Window</button>
+          </div>
+        </div>
+
+        <form id="break-form" class="card stack">
+          <h3>Simulated Data Break</h3>
+          <div class="row">
+            <div class="stack grow">
+              <label class="field-label" for="ev-dataset">Dataset</label>
+              <input id="ev-dataset" type="text" value="orders" />
+            </div>
+            <div class="stack grow">
+              <label class="field-label" for="ev-field">Null Field</label>
+              <input id="ev-field" type="text" value="shipping_cost" />
+            </div>
+          </div>
+
+          <div class="check-grid">
+            <label class="check-item"><input type="checkbox" id="ev-still-null" checked /> Still null in latest snapshot</label>
+            <label class="check-item"><input type="checkbox" id="ev-ref-present" checked /> Reference data present</label>
+            <label class="check-item"><input type="checkbox" id="ev-internal-bad" /> Internal corruption flag</label>
+            <label class="check-item"><input type="checkbox" id="ev-feed-healthy" /> Upstream feed healthy</label>
+            <label class="check-item"><input type="checkbox" id="ev-maintenance" /> Maintenance window</label>
+          </div>
+
+          <label class="field-label" for="ev-notes">Context Notes</label>
+          <input id="ev-notes" type="text" value="Carrier rate partner feed reported 20-minute outage during EOD batch." />
+
+          <button type="submit" class="btn btn-primary">Execute Through Triage Graph</button>
+        </form>
+
+        <div id="run-result" class="results-container hidden">
+          <div class="card stack">
+            <div class="row space-between">
+              <h3>Outcome</h3>
+              <span id="run-llm-pill" class="pill">0 LLM calls</span>
+            </div>
+            <div id="run-outcome-value" class="outcome-banner"></div>
+            <div id="run-summary" class="muted"></div>
+            <div id="run-proposal-callout" class="proposal-callout hidden"></div>
+          </div>
+
+          <div class="card stack">
+            <h3>Execution Trace</h3>
+            <ol id="run-trace-list" class="trace-list"></ol>
+          </div>
+
+          <div class="card stack">
+            <h3>Gremlin Traversal</h3>
+            <code id="run-gremlin" class="code-block"></code>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: Human-in-the-Loop Proposals -->
+      <div id="tab-proposals" class="tab-panel">
+        <div class="muted">
+          When a novel break hits an <strong>LLM</strong> node, Ollama discovers tools via MCP <code>tools/list</code> and proposes a data-driven <strong>MCP_TOOL</strong> step + edge expression (shown in dashed amber on the graph). Approving promotes it to <code>ACTIVE</code> with zero Java deploys.
+        </div>
+        <div id="proposals-list" class="stack"></div>
+      </div>
+
+      <!-- TAB 3: History & Node Inspector -->
+      <div id="tab-history" class="tab-panel">
+        <div class="card stack">
+          <h3>Selected Node Inspector</h3>
+          <div id="node-inspector" class="muted">Click any node in the graph canvas to inspect its properties, handler, version, and status.</div>
+        </div>
+
+        <div class="card stack">
+          <h3>Recent Break Runs (Audit Trail)</h3>
+          <div id="runs-list" class="stack"></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
